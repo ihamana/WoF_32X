@@ -30,6 +30,7 @@
 ### 製作
 
 * 移植/中文化：[MANA](https://www.facebook.com/ManaYi520)
+* 測試：[闕永匡](https://www.facebook.com/groups/424360821092840/user/1731648139/)
 
 
 ##   Warriors of Fate (Tenchi wo Kurau II) Arcade Port to SEGA MD + 32X + MEGA-CD
@@ -63,6 +64,7 @@ The Sega Saturn version's "Ura mode" (blue flame) is ported too: with URA MODE o
 ###  Credits
 
 * Port / Chinese translation: [MANA](https://www.facebook.com/ManaYi520)
+* Testing: [闕永匡](https://www.facebook.com/groups/424360821092840/user/1731648139/)
 
 
 ## 一鍵建置
