@@ -1,0 +1,17 @@
+/out/
+/work/
+/p1/build/
+/p1/cd/out/
+/p1/data/bg/
+/p1/data/use/
+/p1/data/zh/
+/p1/data/font/
+/p1/data/mus_tab.h
+/x68/libdasm.so
+__pycache__/
+*.pyc
+# never commit the arcade ROMs or anything made from them
+*.zip
+*.32x
+*.iso
+*.wav

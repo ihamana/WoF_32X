@@ -1,0 +1,40 @@
+OUTPUT_ARCH(sh)
+ENTRY(_master_start)
+/* see layout.h */
+MEMORY
+{
+  lo  (rwx) : ORIGIN = 0x06001000, LENGTH = 0x6000
+  hot (rwx) : ORIGIN = 0x0602D000, LENGTH = 0xEFF0
+  r1  (rw)  : ORIGIN = 0x0603C010, LENGTH = 0x1FD8
+  r2  (rw)  : ORIGIN = 0x0603DFF0, LENGTH = 0x2000
+  h1  (rw)  : ORIGIN = 0x0600DA80, LENGTH = 0x1580
+  hlm (rx)  : ORIGIN = 0x022C0000, LENGTH = 0x10000   /* V3.11: boot bank (slot 5 = bank 5 at power on) + 0x40000 */
+  rc3 (rx)  : ORIGIN = 0x0201E000, LENGTH = 0x2000
+  rom (rx)  : ORIGIN = 0x02180000, LENGTH = 0x100000
+  rom2 (rx) : ORIGIN = 0x02021000, LENGTH = 0x5F000
+  ura (rx)  : ORIGIN = 0x022F8000, LENGTH = 0x7A00   /* V3.16: +0x7A00-0x7FFF: stage 8 fence tiles (tools/mkgfx_ssf.py) */
+  x316 (rx) : ORIGIN = 0x022F0BD0, LENGTH = 0xBF0    /* V3.16: character banks +0x70BD0 (after fence tiles at +0x70700) */
+  rom5 (rx) : ORIGIN = 0x022F1800, LENGTH = 0x6800    /* V3.7: slot 5 character banks, below the URA code (V3.11: +0x71800) */
+  x3  (rx)  : ORIGIN = 0x023F0000, LENGTH = 0x10000   /* V3.13: ending code, in image 19 (slots 6-7) + 0xF0000 */
+}
+SECTIONS
+{
+  .vectors : { KEEP(*(.vectors)) } > lo
+  .text : { *crt0.o(.text) *sys.o(.text) *main.o(.text .text.*) *render.o(.text .text.*) *ui.o(.text .text.*) *libgcc.a:*(.text .text.*) } > lo
+  .rodata : { *main.o(.rodata .rodata.*) *render.o(.rodata .rodata.*) *ui.o(.rodata .rodata.*) *libgcc.a:*(.rodata .rodata.*) } > lo
+  .data : { *(.data) *(.data.*) . = ALIGN(4); } > lo
+  .bss (NOLOAD) : { __bss_start = .; *(.bss) *(.bss.*) *(COMMON) . = ALIGN(4); __bss_end = .; } > lo
+  .r1 (NOLOAD) : { *(.r1) } > r1
+  .r2 (NOLOAD) : { *(.r2) } > r2
+  .h1 (NOLOAD) : { *(.h1) } > h1
+  .hot : { ___hot_vma = .; *hot.o(.text .text.* .rodata .rodata.*) *run.o(.text .text.* .rodata .rodata.*) *nat.o(.text .text.* .rodata .rodata.*) *(.hottext) *(.hotdata) . = ALIGN(4); ___hot_end = .; } > hot AT > hlm
+  ___hot_lma = LOADADDR(.hot);
+  .romcode3 : { *(.romcode3) *(.romcode3d) } > rc3   /* V3.6: cart code after the hot code's load image (rom, rom2 full) */
+  .hotbss (NOLOAD) : { . = ALIGN(4); *(.hotbss) } > hot
+  .rom2 : { @ROM2@ *ui.o(.romcode .romdat) *(.rom2code) } > rom2   /* V3.0: rom full */
+  .uratext : { *(.uratext) } > ura
+  .rom5 : { *x37.o(.text .text.* .rodata .rodata.*) *(.rom5code) } > rom5   /* V3.7: missed scene-event code (gen x37.c) */
+  .x316 : { *x316.o(.text .text.* .rodata .rodata.* .x316) } > x316   /* V3.16: the stage-start player table (gen x316.c) */
+  .x3 : { LONG(0x58333133) *x313.o(.text .text.* .rodata .rodata.*) } > x3   /* V3.13 */
+  .rom : { *(.romcode) *(.romdat) *(.text) *(.text.*) *(.rodata) *(.rodata.*) } > rom
+}

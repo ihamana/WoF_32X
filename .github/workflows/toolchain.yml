@@ -1,0 +1,21 @@
+name: toolchain image
+# Builds docker/toolchain.Dockerfile (binutils 2.42 + gcc 13.5.0 for sh-elf / m68k-elf) and publishes it as
+# ghcr.io/<owner>/wof32x-toolchain:gcc13.5-1, so build.sh / build.ps1 can pull it instead of compiling (run by hand).
+on: workflow_dispatch
+permissions:
+  contents: read
+  packages: write
+jobs:
+  toolchain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          TC=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/wof32x-toolchain:gcc13.5-1
+          docker build --platform linux/amd64 -f docker/toolchain.Dockerfile -t $TC .
+          docker push $TC

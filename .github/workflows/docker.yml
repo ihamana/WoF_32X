@@ -1,0 +1,28 @@
+name: docker image
+# Builds the build environment (cross toolchains, fonts, Python packages).  The game itself needs the
+# arcade ROM set, which is not in this repository, so CI stops at checking the tools.
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          TC=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/wof32x-toolchain:gcc13.5-1
+          docker pull --platform linux/amd64 $TC || docker build --platform linux/amd64 -f docker/toolchain.Dockerfile -t $TC .
+          docker build --platform linux/amd64 --build-arg TOOLCHAIN=$TC -t wof32x .
+      - run: |
+          docker run --rm --entrypoint bash -v "$PWD":/wof wof32x -c '
+            set -e; sh-elf-gcc --version | head -1; m68k-elf-gcc --version | head -1
+            python3 -c "import numpy, scipy, PIL, openpyxl; print(numpy.__version__, scipy.__version__, PIL.__version__)"
+            gcc -O2 -shared -fPIC -w -I/wof/third_party/musashi -o /tmp/l.so /wof/x68/dasmlib.c /wof/third_party/musashi/m68kdasm.c
+            gcc -O2 -w -I/wof/third_party/z80 -I/wof/third_party/qsound -o /tmp/q /wof/snd/qsref2.c /wof/third_party/z80/z80.c /wof/third_party/qsound/qs_ctr.c -lm
+            echo tools ok'
