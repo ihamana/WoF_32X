@@ -9,8 +9,8 @@
         .org    0x100
         .ascii  "SEGA SSF        "
         .ascii  "(C)SEGA 2026.NOV"
-        .ascii  "TENCHI WO KURAU II 32XM V3.24                   "
-        .ascii  "WARRIORS OF FATE 32XM V3.24                     "
+        .ascii  "TENCHI WO KURAU II 32XM V3.34                   "
+        .ascii  "WARRIORS OF FATE 32XM V3.34                     "
         .ascii  "GM WOF32XM-01 "
         .word   0x0000
         .ascii  "J6              "

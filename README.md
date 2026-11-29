@@ -9,7 +9,7 @@
 
 • MD 68000＋VDP：處理雙層卷軸背景，並即時更新可破壞的場景（如第 8 關被落石打斷的木架、柵欄）。
 
-• MEGA-CD：播放 CD 音軌，音效與人聲由 RF5C164 PCM 播放，選項存進備份記憶體。
+• MEGA-CD：播放 CD 音軌，音效與人聲由 RF5C164 PCM 播放。
 
 • 30MB 卡帶（SSF 映射）：程式、角色圖與各關背景全部放在卡帶，依場景切換圖庫。
 
@@ -25,7 +25,7 @@
 
 支援全中文化、1～3 人同時遊玩（SEGA Team Player，任意 3 位武將組合），並加入 Options 選單（起始關卡、命數、無敵、全畫面攻擊、裏模式、EX、音樂／音效音量、按鍵測試、聲音測試）與遊戲中暫停選單。
 
-另外移植了 Sega Saturn 版的「裏モード（藍火密技）」：Options 的 URA MODE 開啟後，五位武將都有 SS 版的新招（雙重必殺技、強化摔技等），標題火焰變藍，攻擊示範也換成 SS 版的裏模式示範。裏模式下還可開啟 EX（6 鍵手把）：Z 鍵直接使出該武將的裏模式招式，Y 鍵使出 ↓↑＋A；騎馬時 Y＝藍火波、Z＝狂暴黃波。
+另外移植了 Sega Saturn 版的「裏モード（藍火密技）」：Options 的 URA MODE 開啟後，五位武將都有 SS 版的新招（雙重必殺技、強化摔技等），標題火焰變藍，攻擊示範也換成 SS 版的裏模式示範。裏模式下還可開啟 EX（6 鍵手把）：Z 鍵直接使出該武將的裏模式招式，Y 鍵使出 ↓↑＋A（騎馬時不作用）。
 
 ### 製作
 
@@ -43,7 +43,7 @@
 
 • MD 68000 + VDP: Handles the dual-layer scrolling backgrounds and updates destructible scenery on the fly (e.g. the stage 8 fences knocked down by boulders).
 
-• MEGA-CD: Streams CD audio tracks, plays sound effects and voices on the RF5C164 PCM chip, and keeps the options in backup RAM.
+• MEGA-CD: Streams CD audio tracks, and plays sound effects and voices on the RF5C164 PCM chip.
 
 • 30MB Cartridge (SSF mapper): program, sprite graphics and every stage background are on the cartridge, banked per scene.
 
@@ -59,7 +59,7 @@
 
 Full Chinese localization, 1–3 players at once (SEGA Team Player, any three heroes), an Options menu (start stage, lives, invincibility, screen-clearing attacks, Ura mode, EX, music / effect volume, button test, sound test) and an in-game pause menu.
 
-The Sega Saturn version's "Ura mode" (blue flame) is ported too: with URA MODE on in Options, all five heroes get the Saturn's new moves (double deathblows, powered-up throws and more), the title flame turns blue and the attract demos are the Saturn's Ura mode demos. In Ura mode, EX can be turned on as well (6-button pad): Z performs the hero's Ura move directly, Y performs ↓↑+A; on horseback Y = blue flame wave, Z = berserk yellow wave.
+The Sega Saturn version's "Ura mode" (blue flame) is ported too: with URA MODE on in Options, all five heroes get the Saturn's new moves (double deathblows, powered-up throws and more), the title flame turns blue and the attract demos are the Saturn's Ura mode demos. In Ura mode, EX can be turned on as well (6-button pad): Z performs the hero's Ura move directly, Y performs ↓↑+A (not on horseback).
 
 ###  Credits
 
@@ -90,11 +90,11 @@ The Sega Saturn version's "Ura mode" (blue flame) is ported too: with URA MODE o
 | `WoF_32xM.32x` | 32X 卡帶（30MB，SSF 映射） |
 | `WoF_32xM.cue` / `.iso` / `WOFA Track 02–41.wav` | Mega-CD 光碟（資料軌＋40 條 CD 音軌） |
 
-模擬器：Genesis Plus EX / PicoDrive 等支援 32X＋Mega-CD 同時使用者（載入 `.cue`）。只開 `.32x` 也能玩，但沒有聲音，選項也不會存檔。
+模擬器：Genesis Plus EX / PicoDrive 等支援 32X＋Mega-CD 同時使用者（載入 `.cue`）。只開 `.32x` 也能玩，但沒有聲音。
 
 Android 的 RetroArch：請把整個 `out` 資料夾放在 RetroArch 自己的資料夾（例如 `Android/media/com.retroarch/RetroArch/roms/`）並從一般路徑載入，不要從「儲存空間存取（SAF）」的捷徑資料夾載入，否則 PicoDrive 讀不到 `.iso` 與音軌。
 
-建置結束會印出 SHA-1；與發佈版相同代表建置完全一致（見下方「可重現性」）。本版本對應發佈版 V3.24：`WoF_32xM.32x` SHA-1 `2637af2ef3d0110b24c13e317e734c69689dc2a7`、`WoF_32xM.iso` SHA-1 `bca3c2709a53aaa5c72d3d2628b565fb59a4cbf4`。
+建置結束會印出 SHA-1；與發佈版相同代表建置完全一致（見下方「可重現性」）。本版本對應發佈版 V3.34：`WoF_32xM.32x` SHA-1 `64d770db7b817efd99d8e064f41d5b6ae2793506`、`WoF_32xM.iso` SHA-1 `bca3c2709a53aaa5c72d3d2628b565fb59a4cbf4`。
 
 ## Windows 逐步說明
 
@@ -138,11 +138,11 @@ The first run downloads the prebuilt SH-2 / 68000 cross-compiler image (`ghcr.io
 | `WoF_32xM.32x` | 32X cartridge (30MB, SSF mapper) |
 | `WoF_32xM.cue` / `.iso` / `WOFA Track 02–41.wav` | Mega-CD disc (data track + 40 CD audio tracks) |
 
-Emulators: any that run 32X and Mega-CD together, such as Genesis Plus EX or PicoDrive (load the `.cue`). The `.32x` alone is playable too, without sound and without saving the options.
+Emulators: any that run 32X and Mega-CD together, such as Genesis Plus EX or PicoDrive (load the `.cue`). The `.32x` alone is playable too, without sound.
 
 RetroArch on Android: put the whole `out` folder inside RetroArch's own folder (for example `Android/media/com.retroarch/RetroArch/roms/`) and load it from a normal path, not from a "Storage Access Framework" shortcut folder, or PicoDrive cannot read the `.iso` and the audio tracks.
 
-The build prints SHA-1 hashes at the end; matching the release means the build is bit-identical (see "可重現性" / Reproducibility below). This source corresponds to release V3.24: `WoF_32xM.32x` SHA-1 `2637af2ef3d0110b24c13e317e734c69689dc2a7`, `WoF_32xM.iso` SHA-1 `bca3c2709a53aaa5c72d3d2628b565fb59a4cbf4`.
+The build prints SHA-1 hashes at the end; matching the release means the build is bit-identical (see "可重現性" / Reproducibility below). This source corresponds to release V3.34: `WoF_32xM.32x` SHA-1 `64d770db7b817efd99d8e064f41d5b6ae2793506`, `WoF_32xM.iso` SHA-1 `bca3c2709a53aaa5c72d3d2628b565fb59a4cbf4`.
 
 ### Windows step by step
 

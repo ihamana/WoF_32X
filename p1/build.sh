@@ -11,7 +11,7 @@ sh-elf-gcc $SHC $RFLAGS -O2 -c -o $B/main.o sh2/main.c
 python3 - data/use/brk12.txt > $B/brk12.h <<'PY'   # V3.24: stage 8 breakable scroll3 cells (data/use/brk12.txt)
 import sys
 c = [tuple(map(int, l.split())) for l in open(sys.argv[1]) if l.strip()]
-assert len(c) <= 32 and all(0 <= x < 256 and 0 <= y < 64 for x, y in c)
+assert len(c) <= 64 and all(0 <= x < 256 and 0 <= y < 64 for x, y in c)
 print('#define NBRK12 %d' % len(c))
 print('static const u8 brk12[%d][2] __attribute__((section(".romcode3d"))) = { %s };' % (max(1, len(c)), ', '.join('{ %d, %d }' % xy for xy in c) or '{ 0, 0 }'))
 PY

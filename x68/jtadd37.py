@@ -48,7 +48,11 @@ for pc in sorted(E,key=lambda p:idx[p]):
         nx=order[i+1]
         if nx not in known: out.append('  pc = 0x%X; return pc;'%nx)
         else: out.append('  goto L_%06X;'%nx)
-out.append('dispatch:'); out.append('    switch (pc) {')
+out+=['L_01FC28:   /* V3.25: 0x1FC28 is inside "movea.l #$6fd8a, A3" at 0x1FC26; the enemy state table at 0x1CB6C has 9 entries,',
+     '               state 0x12 (set to all enemies by 0x3A48 etc. when 0xFF81E2 is set) reads the next word and lands here (stage 7) */',
+     '  { /* 01FC28 ori.b   #$8a, D6 */ TR(0x1FC28); C.d[6] |= 0x8A; C.n = 1; C.z = 0; C.v = 0; C.c = 0; }',
+     '  { /* 01FC2C jsr     $258a.w */ TR(0x1FC2C); C.a[7] -= 4; WL(C.a[7], 0x1FC30); pc = 0x258A; return pc; }']
+out.append('dispatch:'); out.append('    switch (pc) {'); out.append('    case 0x1FC28: first = 0; goto L_01FC28;')
 out+=['    case 0x%X: first = 0; goto L_%06X;'%(pc,pc) for pc in sorted(E)]
 out+=['    }','    return first ? 0xFFFFFFFEu : pc;','}','']
 open(G+'/x37.c','w').write('\n'.join(out))

@@ -132,7 +132,7 @@ __attribute__((section(".romcode"), noinline)) void ui_loaded(u32 w)
         snd_ui(0x1FC, UI.music); snd_ui(0x1FD, UI.sfx);
     }
 }
-__attribute__((section(".romcode"), noinline)) static void opt_save(void)
+__attribute__((section(".romcode"), noinline, unused)) static void opt_save(void)
 {
     u32 v = opt_pack();
     if (v == (u32)UI.saved || UI.loadst != 2) return;
@@ -190,17 +190,7 @@ __attribute__((section(".romcode3"), noinline)) static void ex_frame(u32 e, u8 *
     int hold = P[0x28] == 2 && P[0x29] == 4;       /* holding an enemy */
     if (!(free || hold) || (hold && P[0x2A] && req[pl] == 2 && P[0x21] == 1)) { if (++w[pl] > 30) req[pl] = 0; return; }   /* V3.15: Zhang Fei's Z waits for the hold's idle (not mid-punch) */   /* V3.13: holding an enemy works for everyone (the game's hold checks +0xB0 and the URA flag) */
     u32 r = req[pl]; req[pl] = 0;
-    if (horse) {                                   /* on a horse (V3.15: set in the rider's state directly, as its own code does) */
-        if (r == 2) {                              /* the yellow wave: 0x1EDFE (B, no direction): sub-state 0x10, handler 0x1F40C */
-            P[0x2A] = 0x10; P[0x2B] = 0; P[0x64] = 0; P[0x65] = 0x01; P[0x66] = 0xF4; P[0x67] = 0x0C;
-        } else if (r == 1) {                       /* the blue wave: back held (0x1EE36: +0x2B = 2, +0xB7 = 60), A the next frame (0x1EF2C) */
-            P[0x2A] = 0; P[0x2B] = 2; P[0xB7] = 60; *in1 = 0xFF & ~(P[0x16] ? 1 : 2); hseq[pl] = 1;
-        }
-#ifdef EXTEST
-        ex_log(pl, r, P);
-#endif
-        return;
-    }
+    if (horse) return;                             /* V3.30: no one-button EX on a horse (the user's choice; V3.15-V3.29 gave Y the blue wave, Z the yellow wave) */
     if (r == 3) {                                  /* V3.17: X */
         if (P[0x21] == 2) {                        /* Zhao Yun: down, up + A (the deathblow straight up: +0xC2 = 0) */
             P[0xB0] = 0xFF; P[0xB1] = 0x0C; P[0xC2] = 0; P[0xC3] = 0; *in1 = 0xFF & ~0x10;
@@ -288,7 +278,7 @@ __attribute__((section(".romcode"))) int ui_frame(void)
 #ifdef STARTINV   /* test build: the clock (as wofref POKE FF8293=68,FF81B2=3B) */
     UI.inv = 1;
 #endif
-    if (!UI.loadst) { snd_ui(0x1F2, 0); UI.loadst = 3; }                    /* ask for the saved options */
+    if (!UI.loadst) UI.loadst = 2;                                          /* V3.28: the options are no longer saved (Mega-CD backup RAM): defaults each power-on */
     if (UI.loadst == 1 && ++UI.loadt > 600) UI.loadst = 2;                   /* no answer in 10 s: defaults */
     u16 p = PADRD & 0x0FFF;
     u16 e = p & ~pad_prev; pad_prev = p;
@@ -329,7 +319,6 @@ __attribute__((section(".romcode"))) int ui_frame(void)
             else if (UI.cur == OPT_EXIT) back = 1;
         }
         if (back) {
-            opt_save();
             if (UI.from_pause) { UI.page = UI_PAUSE; UI.cur = PS_OPTIONS; }
             else { UI.page = UI_NONE; UI.cur = 1; keep_t = 120; }   /* V3.10: the title cursor stays on OPTIONS */
         }

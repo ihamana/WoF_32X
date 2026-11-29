@@ -112,7 +112,7 @@ static inline void release(u16 e) { u16 id = e & 0x1FFF; if (!(e & 0x8000) && id
 static u16 misses;                               /* V3.17: cells left blank because the tile cache was full (retried) */
 /* V3.24: stage 8 breakable scroll3 cells the 32X reported broken (sh2/render.c brk_track; COMM8 0x2000 | show << 12 |
    (32-pixel column & 127) << 5 | (row & 31)): blank in plane B while listed */
-static u16 brk_n, brk_k[32];
+static u16 brk_n, brk_k[64];
 static __attribute__((noinline)) int brk_hidden(const BgPlane *p, s16 x, s16 y)
 {
     u16 k = (((u16)((p->x0 + x) >> 2) & 127) << 5) | ((u16)((p->y0 + y) >> 2) & 31), i;
@@ -199,7 +199,7 @@ static __attribute__((noinline)) void brk_set(u16 w)
     u16 k = w & 0xFFF, i, tmp[4];
     for (i = 0; i < brk_n && brk_k[i] != k; i++) ;
     if (w & 0x1000) { if (i == brk_n) return; brk_k[i] = brk_k[--brk_n]; }
-    else { if (i < brk_n || brk_n >= 32) return; brk_k[brk_n++] = k; }
+    else { if (i < brk_n || brk_n >= 64) return; brk_k[brk_n++] = k; }
     BgPlane *p = &planeB; s16 x, y, n;
     if (!p->has || !p->valid) return;
     for (y = p->cy0; y < p->cy0 + WIN_H && ((u16)((p->y0 + y) >> 2) & 31) != (k & 31); y++) ;

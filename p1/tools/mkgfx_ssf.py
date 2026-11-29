@@ -93,7 +93,7 @@ for k in range(15 + len(DEMO) + (1 if END else 0)):
                0x4508, 0x450c, 0x450d, 0x450f, 0x4518, 0x451a, 0x451b, 0x451c, 0x451d, 0x451e, 0x451f,
                0x4528, 0x452a, 0x452b, 0x452e, 0x452f, 0x4538, 0x453a, 0x453b, 0x454b,
                0x4509, 0x4519, 0x4529, 0x450e, 0x4539, 0x4549]] = True   # V3.23: Guan Yu's sword after the pickup (state 6)
-    must = np.nonzero((U[sk] | ((common & ~W45 & (cnt > 0) if sk == 12 else common) if play else False)   # V3.23: stage 8: not the portrait tiles no run ever showed (room for the tree tiles the 32X punches with)
+    must = np.nonzero((U[sk] | ((common & ~W45 & (cnt > 0) if sk == 12 else common & (cnt > 0) if sk == 8 else common) if play else False)   # V3.23: stage 8: not the portrait tiles no run ever showed (V3.29: stage 6 too, room for the crowd tiles) (room for the tree tiles the 32X punches with)
                        # V3.20: stage 8 is full: only the weapon tiles seen there (U)
          | (PAL[sk] if sk in PAL else False)) & (size > 0) & ~xch)[0]
     used_other = np.nonzero(anyu & ~(U[sk] | common) & (size > 0) & ~xch)[0]
@@ -111,7 +111,7 @@ for k in range(15 + len(DEMO) + (1 if END else 0)):
     if play or ending:
         for t, v in chents_all.items():
             if xch[t]: tab[t] = v
-    ext = bytearray(); EXTBASE = 0x2C0000; EXTCAP = 0x40000 if not play and not ending else 0   # menus: no MD background, its 256 KB hold tiles
+    ext = bytearray(); EXTBASE = 0x2C0000; EXTCAP = (0x30BD0 if k == 14 else 0x40000) if not play and not ending else 0   # V3.30: image 14's bank also holds the stage-start, scene-event and URA code (the round-intro map runs gameplay code)   # menus: no MD background, its 256 KB hold tiles
     nmust = 0; nfill = 0; full = False
     hole = 0x20000 + 4 * 0x10; HOLEEND = 0x20000 + 4 * 0x1800 if play else 0   # s3tab entries 0x10-0x1BFF (24 KB; V3.20: from 0x10; V3.21: 0x1800-0x1BFF = scroll1 part C2, tools/mkrom.py)
     tab3 = [0] * 0x2000; n3 = 0

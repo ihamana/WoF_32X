@@ -121,7 +121,9 @@ if NIMG > N + len(DEMO):
     assert END5 == 58, 'md/boot.s bank_switch: image 19 -> slot-5 bank 58'
 for k in (13, 14):
     b = slot5(MENU5 + k - 13, True)
-    if os.path.exists('%s/ssf.ext%d' % (B, k)): put(b + 0x40000, open('%s/ssf.ext%d' % (B, k), 'rb').read(), 0x40000, 'tiles %d' % k)
+    if os.path.exists('%s/ssf.ext%d' % (B, k)): put(b + 0x40000, open('%s/ssf.ext%d' % (B, k), 'rb').read(), 0x30BD0 if k == 14 else 0x40000, 'tiles %d' % k)
+    if k == 14:   # V3.30: the round-intro map (image 14) runs during play: x_extra2 / x316 / URA code must be there (it crashed at stage 7)
+        put(b + 0x70BD0, open(B + '/x316.bin', 'rb').read(), 0xBF0, 'stage-start code'); put(b + 0x71800, rom5, 0x6800, 'scene-event code'); put(b + 0x78000, ura, 0x7A00, 'URA code')
 for k in range(NIMG):
     sk = k if k < N else DEMO[k - N] if k < N + len(DEMO) else 99
     bi = (IMG0 + 2 * k) * 0x80000

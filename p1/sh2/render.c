@@ -34,7 +34,7 @@ extern void cache_purge(void);
 /* scroll1 cell idx of map m; the 0x914000 map's columns 48-63 live in S1SIDE (see main.c gfx_ok) */
 #define G914 ((const u16 *)(SD_G91 + 0x4000))
 static inline const u16 *S1P(const u16 *m, u32 idx) { return m == G914 && idx - 0x600u < 0x200u ? (const u16 *)S1SIDE + (idx - 0x600) * 2 : m + idx * 2; }
-typedef struct { u32 serial, palser, s1base, s2base, s3base; u16 nspr, lctl, s1x, s1y, s2x, s2y, s3x, s3y, bgon, img; s16 xo; u16 pm[4]; s16 dxo, dbx, dy0, dy1, dtr; u32 dpm; u16 fen, sq; } pk_t;   /* fen: stage 8 fence drawn; sq: the ending's throne room, side sprites moved in by this */   /* dtr: the dialog box's right column moved left by this (box ends 2 px from the right edge) */   /* dpm: palettes of the dialog portrait */
+typedef struct { u32 serial, palser, s1base, s2base, s3base; u16 nspr, lctl, s1x, s1y, s2x, s2y, s3x, s3y, bgon, img; s16 xo; u16 pm[4]; s16 dxo, dbx, dy0, dy1, dtr; u32 dpm; u16 fen, sq, sm, mp; } pk_t;   /* fen: stage 8 fence drawn; sq: the ending's throne room, side sprites moved in by this */   /* dtr: the dialog box's right column moved left by this (box ends 2 px from the right edge) */   /* dpm: palettes of the dialog portrait */
 static u16 pk_spr[2][256 * 4] R1;
 __attribute__((section(".hottext"))) static int dlg_spr(const pk_t *h, const u16 *t);
 static u16 pk_col[2][0x400] R2;          /* pages 0 (sprites) and 1 (scroll1) as 32X colours */
@@ -48,8 +48,10 @@ static const u16 ui_cols[12];
 static u8 t5[16][16];                    /* CPS brightness, level -> 5 bit */
 
 static inline const u8 *gptr(u32 a) { u32 o = (a - 0x900000) & 0x3FFFF; return m68_page[0x90 + (o >> 16)] + (o & 0xFFFF); }
+static void crowd_fen(pk_t *h, u32 sc);
 __attribute__((section(".romcode"), noinline)) static void ending_extra(pk_t *h, u32 mode, u32 sc)
 {
+    h->sm = sc == 10 && (u16)(h->s3y - 0x6E0) < 0x40 && (u16)(h->s2x - 0xE00) < 0x800;   /* (V3.33: + the screen shake 0x6F5-0x700: the MD kept jumping between the smoke stretch and the room) */   /* V3.25: stage 7's last room: the smoke band (scroll3 rows 56-57, 256 px period) scrolls on and on: the MD gets it at a clean stretch of the background (cam_publish) */
     {   /* V3.16: the ending over (mode 0x10 -> another mode, with credits and ranking seen): the port's credit page before the title */
         static u16 inend;
         if (mode == 0x10 && SD_WRAM[0x63AA]) { if (inend < 0xFFFF) inend++; }
@@ -65,9 +67,33 @@ __attribute__((section(".romcode"), noinline)) static void ending_extra(pk_t *h,
                 if (E[0] && !E[0x20] && E[0x21] == 1) { h->fen = 1; break; }
             }
         }
-        if (h->bgon && sc == 10 && (h->lctl & 0x04) && h->img < 13) h->fen = 2;
+        if (h->bgon && sc == 10 && (h->lctl & 0x04) && h->img < 13) h->fen = !h->sm && (u16)(h->s3y - 0x6E0) < 0x40 ? 3 : 2;   /* (V3.32: the screen shakes: 0x6F5-0x700) */
+        crowd_fen(h, sc);   /* V3.27: 3 = + the smoke band 0x1CF0-0x1CFF (it drifts in and out of scroll3 rows 56-57, the top of the screen at scroll3 y 0x700: the MD has them blank there, bg/conv.py SKIP3 / SKIP3ROWS; elsewhere these codes are flames); the last room (sm): the MD's smoke */
 }
 
+/* V3.26: the round map is on screen: scroll1 codes 0xD500-0xDFFF across screen line 56 (stage 7 stays in mode 0x14 after its
+   map has gone; scroll1 y is 0 or 0x100 while it shows).  In SDRAM (lo): the cart code regions are full */
+__attribute__((noinline, optimize("Os"))) static int map_on(const pk_t *h)
+{
+    const u16 *m = (const u16 *)gptr(h->s1base); u32 c0 = (64 + h->s1x) >> 3, n = 0;
+    u32 R = ((YOFS + h->s1y + 56) >> 3) & 63, rb = (R & 0x1F) + ((R & 0x20) << 6);
+    for (u32 c = 0; c < 48; c++) if (m[(rb + (((c0 + c) & 63) << 5)) * 2] - 0xD500u < 0xB00u) n++;
+    return n >= 6;
+}
+/* V3.32: the round map: the game writes the scroll1 half it does not show and flips scroll1 y (0 / 0x100) every frame; the 32X draws
+   for longer than two frames, so the bands drawn later showed newer cells (the panels split at band edges).  The shown 32-row half
+   (64 columns, 8 KB) is copied at the snapshot and drawn from there (page 0x93, unmapped for the game: its writes there are dropped).
+   The copy is in arcade work RAM 0xFF3000-0xFF4FFF: zero in every measured run, no fixed address of the program in it */
+#define S1SH ((u32 *)(SD_WRAM + 0x3000))
+__attribute__((noinline, optimize("Os"))) static void s1_shadow(pk_t *h)
+{
+    static u8 on;
+    u32 r = (YOFS + h->s1y) >> 3, half = r & 32;
+    if (!h->mp || (r & 31) > 32 - 29) { if (on) { on = 0; for (int i = 0; i < 64 * 32; i++) S1SH[i] = 0; } return; }
+    const u32 *src = (const u32 *)gptr(h->s1base) + (half << 6);
+    for (int i = 0; i < 64 * 32; i++) S1SH[i] = src[i];
+    on = 1; m68_page[0x93] = (u8 *)(S1SH - (half << 6)); h->s1base = 0x930000;
+}
 __attribute__((section(".romcode"))) void render_snapshot(void)
 {
     if (!pk_want) return;          /* only the snapshot the renderer takes next is needed */
@@ -110,7 +136,9 @@ __attribute__((section(".romcode"))) void render_snapshot(void)
                    still 8) is drawn where the boss fight was: scroll2 palace tiles 0x58xx-0x5Bxx in the middle of the screen */
                 static u8 intro;
                 if (mode == 4) intro = 1; else if (mode != 0x14) intro = 0;
-                if (intro && mode == 0x14 && SD_WRAM[0x63AA] && h->img != 19) { h->img = 14; h->bgon = 0; }   /* V3.20: only the map's pan (V3.19 also caught the bonus stage after stage 1: mode 4 -> 0x18, and the stage 8 tally: mode 4 in scene 13 took image 19 away) */
+                h->mp = (mode == 0x14 || mode == 8) && SD_WRAM[0x63AA] && h->img != 19 && (h->lctl & 0x10) && map_on(h);   /* V3.33: rounds 2, 3, 6, 9: their map shows in mode 8 (play).  V3.31: the map of every round (rounds 5-7 come from a cut scene, not mode 4: their ROUND / title rows were moved by text_fit) */
+                if (intro && h->mp) { h->img = 14; h->bgon = 0; }
+                s1_shadow(h);   /* V3.26 mp: the map is in scroll1 (map_on: stage 7 stays in mode 0x14 after its map): no text fitting */   /* V3.20: only the map's pan (V3.19 also caught the bonus stage after stage 1: mode 4 -> 0x18, and the stage 8 tally: mode 4 in scene 13 took image 19 away) */
                 if (h->bgon && (h->lctl & 0x0C) == 0x04) h->bgon = 0;   /* V3.20: scroll2 off (V3.22: and scroll3 on; both off = a flash of a few frames: keep the MD planes, their reload takes longer) in a stage = a picture in scroll3 (the burning ships before round 8): the 32X draws it */
                 if (SD_WRAM[0x63AA] && sc == 8 && mode == 0x0C && h->s2base >= 0x900000 && h->s2base < 0x930000) {
                     u32 wx = h->s2x + 64 + 192, wy = (h->s2y + 16 + 112) & 0x3FF, col = (wx >> 4) & 63, row = (wy >> 4) & 63;
@@ -134,7 +162,8 @@ __attribute__((section(".romcode"))) void render_snapshot(void)
 }
 
 /* ---- palette for the frame: CPS colours -> CRAM slots (stable while there is room) ---- */
-static inline u32 slot_of(u32 c)
+static u8 slot_full;
+__attribute__((noinline)) static u32 slot_of(u32 c)   /* (V3.31: not inline: lo room) */
 {
     u32 h = (c ^ (c >> 6) ^ (c >> 11)) & 511;
     for (;;) {
@@ -144,7 +173,8 @@ static inline u32 slot_of(u32 c)
         h = (h + 1) & 511;
     }
     if (nslots < 242) { int s = ++nslots; cram[s] = c; ch_k[h] = ((c + 1) << 8) | s; return s; }
-    /* full: nearest colour */
+    /* full: nearest colour (V3.31: build_palette starts again with empty slots, once) */
+    slot_full = 1;
     int best = 1, bd = 1 << 30;
     for (int s = 1; s < 243; s++) {
         u32 o = cram[s]; int dr = (int)(o & 31) - (int)(c & 31), dg = (int)((o >> 5) & 31) - (int)((c >> 5) & 31), db = (int)((o >> 10) & 31) - (int)((c >> 10) & 31);
@@ -232,7 +262,7 @@ __attribute__((section(".hottext"), noinline)) static void s1_scan(int d)
     __asm__ volatile("stc sr,r0; or #0xF0,r0; ldc r0,sr" ::: "r0");
 #endif
     u32 base = pk[d].s1base;
-    if (base != s1c_base) { s1c_base = base; s1lo = base; for (int i = 0; i < 64; i++) s1dirt[i] = 1; }
+    if (base != s1c_base || pk[d].mp) { s1c_base = base; s1lo = base; for (int i = 0; i < 64; i++) s1dirt[i] = 1; }   /* (V3.32: the map's shadow copy changes every frame) */
     u32 s1x = pk[d].s1x, s1y = pk[d].s1y, c0 = ((64 + s1x) >> 3) & 63;
     if (c0 & 7) { s1_scan_full(d); return; }
     const u16 *m = (const u16 *)gptr(base);
@@ -324,17 +354,20 @@ static u8 fenm;
 static const u8 anim10bm[35] = {   /* V3.24: data/use/anim10.txt (0x1C2C + bit): the codes the fire cells cycle through */
     0x01, 0x00, 0x01, 0x00, 0x40, 0xCC, 0xFF, 0x1F, 0x41, 0x1F, 0x0F, 0x00, 0xC0, 0xF0, 0x30, 0x00, 0xC0, 0xF8, 0x0F, 0x00,
     0x00, 0x40, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x70, 0x03 };
-static inline int fen_code(u32 c) { c &= 0x1FFF; if (fenm == 2) { c -= 0x1C2C; return c < 274 && (anim10bm[c >> 3] >> (c & 7) & 1); }   return (c & 0x1FBA) == 0x1DA0 || (c - 0x1DAA < 0x0B && ((0x5A1u >> (c - 0x1DAA)) & 1)) || c == 0x1DEB; }   /* scene 10 (V3.24: only the codes the fire cycles through; static ship tiles in the old range are the MD's); 12: fence + scaffold 0x1DAA/AF/B1/B2/B4/EB */   /* fence 0x1DA0/1/4/5, 0x1DE0/1/4/5; V3.22: scaffold */
+/* V3.29: stages 5-6 (scenes 7, 8): the soldier crowd (scroll3, data/use/anim78.txt; V3.30: + its static edge cells, so it is all one 32X picture) cheers: an animation the MD background cannot
+   show (it has these cells blank, bg/conv.py ANIM3): the 32X draws them (pk.fen 4), again over the sprites where their priority group says so */
+static const u8 anim78bm[40] = { 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x88, 0xFF, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFD, 0xFF, 0xFB, 0x00, 0x00, 0xCC, 0x33, 0x00, 0x88, 0xFF, 0x1F, 0x00, 0x00, 0x00, 0x00, 0xF0, 0xFE, 0xFF, 0xF7, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x7F, 0xEF, 0xFF };
+__attribute__((noinline)) static int fen_code(u32 c) { c &= 0x1FFF; if (fenm >= 2 && c - 0x1E00 < 320 && (anim78bm[(c - 0x1E00) >> 3] >> (c & 7) & 1)) return 1; if (fenm == 4) return 0;   /* (V3.32: + stage 7's flag: the same scroll3 tiles) */ if (fenm >= 2) { c -= 0x1C2C; return c < 274 && ((anim10bm[c >> 3] >> (c & 7) & 1) || (fenm == 3 && c - 0xC4 < 16)); }   return (c & 0x1FBA) == 0x1DA0 || (c - 0x1DAA < 0x0B && ((0x5A1u >> (c - 0x1DAA)) & 1)) || c == 0x1DEB; }   /* scene 10 (V3.24: only the codes the fire cycles through; static ship tiles in the old range are the MD's); 12: fence + scaffold 0x1DAA/AF/B1/B2/B4/EB; V3.29: in SDRAM (lo; the cart code regions are full) */
 /* V3.24: stage 8: the MD background has the breakable fence / scaffold cells standing (bg/conv.py ANIM3PREF; the list is
    data/use/brk12.txt -> build/brk12.h).  When the tilemap no longer has a fence / scaffold code in one of them the MD is
    told to blank it (md/bg.c brk_set), and to show it again if it comes back: the 32X no longer draws them every frame.
    One message at a time: brk_msg, sent through COMM8 by main.c snd_send (0x2000 | show << 12 | col & 127 << 5 | row & 31) */
 #include "brk12.h"
-static u32 brk_hid; static u8 brk_img;
+static u8 brk_hid[64], brk_img;
 volatile u16 brk_msg;
 __attribute__((section(".romcode3"), noinline, optimize("Os"))) static void brk_track(int d)
 {
-    if (brk_img != pk[d].img) { brk_img = pk[d].img; brk_hid = 0; }
+    if (brk_img != pk[d].img) { brk_img = pk[d].img; for (int i = 0; i < 64; i++) brk_hid[i] = 0; }
     if (brk_msg) return;
     const u16 *m = (const u16 *)gptr(pk[d].s3base);
     int c0 = (int)(((pk[d].xo + pk[d].s3x) & 0xFFFF) >> 5), r0 = (int)(((YOFS + pk[d].s3y) >> 5) & 63);
@@ -342,8 +375,8 @@ __attribute__((section(".romcode3"), noinline, optimize("Os"))) static void brk_
         int col = brk12[i][0], row = brk12[i][1];
         if ((unsigned)(col - c0 + 1) > 12 || ((row - r0) & 63) > 7) continue;
         u32 Cc = col & 63, R = row & 63, idx = (R & 7) + (Cc << 3) + ((R & 0x38) << 6);
-        u32 hid = !fen_code(m[idx * 2]), b = 1u << i;
-        if (hid != !!(brk_hid & b)) { brk_hid ^= b; brk_msg = 0x2000 | (hid ^ 1) << 12 | (col & 127) << 5 | (row & 31); return; }
+        u32 hid = !fen_code(m[idx * 2]);
+        if (hid != brk_hid[i]) { brk_hid[i] = hid; brk_msg = 0x2000 | (hid ^ 1) << 12 | (col & 127) << 5 | (row & 31); return; }
     }
 }
 __attribute__((section(".romcode3"), noinline, optimize("Os"))) static u32 fen_pals(int d)
@@ -385,7 +418,10 @@ static void build_palette(int d)
     }
     if (pk[d].fen && (pk[d].lctl & 0x04)) { fenm = pk[d].fen; if (fenm == 1) brk_track(d); else used3 |= fen_pals(d); }   /* V3.16: the fence cells' scroll3 palettes (V3.24: stage 8: the MD has them) */
     cram[0] = pk[d].bgon ? 0x8000 : 0;    /* colour 0: through (the MD planes show) */
-    if (nslots > 220) { for (int i = 0; i < 512; i++) ch_k[i] = 0; nslots = 0; }
+    int again = nslots != 0;
+    if (nslots > 220) { again = 0;
+fresh: for (int i = 0; i < 512; i++) ch_k[i] = 0; nslots = 0; }
+    slot_full = 0;
     const u16 *col = pk_col[d];
     for (int pg = 0; pg < 2; pg++) {
         u32 u = pg ? used1 : used0;
@@ -408,6 +444,7 @@ static void build_palette(int d)
             L[15] = 0;
         }
     }
+    if (slot_full && again) { again = 0; goto fresh; }   /* V3.31: the colours of earlier frames had filled the slots: this frame's colours got the nearest stale ones (the round map's panels changed colour every other frame) */
 }
 
 /* ---- drawing ---- */
@@ -890,7 +927,7 @@ __attribute__((section(".romcode"), noinline)) static void text_fit(int d)
     hud_t *H = &hud[d]; fit_t *F = &fitd[d]; const scan_t *S = &SCAN[d];
     F->nf = 0; F->psy = -1;
     for (int r = 0; r < HUD_ROWS; r++) fsup[d][r] = 0;
-    if (!(pk[d].lctl & 0x10) || win_box[d]) return;
+    if (!(pk[d].lctl & 0x10) || win_box[d] || pk[d].mp) return;   /* V3.25: + the round intro's map (its outline rows were squeezed like text) */
     const u16 *m = (const u16 *)gptr(pk[d].s1base);
     u32 s1x = pk[d].s1x, s1y = pk[d].s1y, c0 = (64 + s1x) >> 3;
 #define RBASE(r) ((((YOFS + s1y + (r) * 8) >> 3) & 0x1F) + ((((YOFS + s1y + (r) * 8) >> 3) & 0x20) << 6))
@@ -1134,7 +1171,7 @@ static void draw_scroll3(int d, int y0, int y1, ptab_t *P)
         }
     }
 }
-__attribute__((section(".romcode"), noinline)) static void draw_scroll3_fen(int d, int y0, int y1, ptab_t *P)
+__attribute__((section(".romcode"), noinline)) static void draw_scroll3_fen(int d, int y0, int y1, ptab_t *P, int hi)   /* V3.29 hi: only the cells over the sprites (CPS-B priority group) */
 {
     const u16 *m = (const u16 *)gptr(pk[d].s3base);
     u32 wx = pk[d].xo + pk[d].s3x, wy0 = YOFS + pk[d].s3y;
@@ -1143,12 +1180,15 @@ __attribute__((section(".romcode"), noinline)) static void draw_scroll3_fen(int 
         u32 R = ((wy0 + ys) >> 5) & 63;
         for (int c = 0; c < 11; c++) {
             u32 Cc = ((wx >> 5) + c) & 63, idx = (R & 7) + (Cc << 3) + ((R & 0x38) << 6);
-            if (!fen_code(m[idx * 2])) continue;
             u32 attr = m[idx * 2 + 1];
+            if ((hi && !(pk[d].pm[(attr >> 7) & 3] & 0x7FFF)) || !fen_code(m[idx * 2])) continue;
             { const u8 *L = lut + 0x600 + (attr & 31) * 16; draw_tile32(m[idx * 2], c * 32 - fxo, ys, L, pair_tab(P, L), attr & 0x20, attr & 0x40, y0, y1); }
         }
     }
 }
+/* V3.29: the crowd (pk.fen 4) in scenes 7 / 8; its cells whose CPS-B priority group puts them over the sprites are drawn again after
+   the sprites (draw_scroll3_fen hi; the MD background has them blank, so a punch alone would show the floor) */
+static void crowd_fen(pk_t *h, u32 sc) { if (!h->fen && h->bgon && (sc == 7 || sc == 8) && (h->lctl & 0x04) && h->img < 13) h->fen = 4; }
 /* V3.20: scroll3 above the sprites (layer control e.g. 0x1C9C: trees, a boat's side, pillars in front of the players) with the
    MD background: the sprite pixels under scroll3's opaque pixels are punched through (colour 0) so the MD plane (scroll3, shown
    as plane A by the layer swap) covers them.  Needs the scene's scroll3 tiles in the image (mkgfx S3X) */
@@ -1244,14 +1284,14 @@ static void draw_band0(int d, int b, int y0, int y1, int pc)   /* pc: CPU (0 mas
 #endif
 #ifndef NOPUNCH
             if (k > 0 && pl == 2 && (lc & 0x08)) draw_scroll2_hi(d, y0, y1);
-            else if (k > 0 && pl == 3 && (lc & 0x04) && pk[d].bgon && (pk[d].pm[1] | pk[d].pm[2] | pk[d].pm[3]) && pk[d].img < 13 && (ssf_cur & 0xFF) < 13 && !(MARS_SYS_COMM12 & 0x8000)) punch_scroll3(d, y0, y1, 1);
+            else if (k > 0 && pl == 3 && (lc & 0x04) && pk[d].bgon && (pk[d].pm[1] | pk[d].pm[2] | pk[d].pm[3]) && pk[d].img < 13 && (ssf_cur & 0xFF) < 13 && !(MARS_SYS_COMM12 & 0x8000)) { punch_scroll3(d, y0, y1, 1); if (pk[d].fen == 4) { fenm = 4; draw_scroll3_fen(d, y0, y1, P, 1); } }
             PT(5);
 #endif
         }
 #ifndef NOS1
         else if (l == 1 && (lc & 0x10)) { draw_scroll1(d, y0, y1, P); PT(6); }
 #endif
-        else if (pk[d].fen && l == 3 && (lc & 0x04)) { fenm = pk[d].fen; if (sdone && pk[d].img < 13 && (ssf_cur & 0xFF) < 13 && !(MARS_SYS_COMM12 & 0x8000)) punch_scroll3(d, y0, y1, 0); if (fenm == 2) draw_scroll3_fen(d, y0, y1, P); PT(15); }   /* V3.24: stage 8's fence / scaffold: on the MD (brk_track) */
+        else if (pk[d].fen && l == 3 && (lc & 0x04)) { fenm = pk[d].fen; if (sdone && pk[d].img < 13 && (ssf_cur & 0xFF) < 13 && !(MARS_SYS_COMM12 & 0x8000)) punch_scroll3(d, y0, y1, 0); if (fenm >= 2) draw_scroll3_fen(d, y0, y1, P, 0); PT(15); }   /* V3.24: stage 8's fence / scaffold: on the MD (brk_track) */
         else if (pk[d].bgon && sdone && l == 3 && (lc & 0x04) && pk[d].img < 13 && (ssf_cur & 0xFF) < 13 && !(MARS_SYS_COMM12 & 0x8000)) { punch_scroll3(d, y0, y1, 0); PT(15); }   /* V3.20 (code in the character banks: gameplay only) */
         else if (!pk[d].bgon) {
             if (l == 2 && (lc & 0x08)) { draw_scroll2(d, y0, y1, P); PT(1); }
@@ -1372,7 +1412,7 @@ static void cam_publish(int d)
        The MD applies it when cram_upload() reports that seq on screen. */
     const pk_t *h = &pk[d];
     int dx = h->xo - XOFS;                 /* window moved for a dialog: the MD planes follow */
-    MARS_SYS_COMM4 = h->s2x + dx; MARS_SYS_COMM14 = h->s3x + dx;
+    MARS_SYS_COMM4 = h->s2x + dx; MARS_SYS_COMM14 = (h->sm ? 0xF00 + ((h->s3x - 0xF00) & 0xFF) : h->s3x) + dx;   /* (V3.25 h->sm: ending_extra) */
     __asm__ volatile("stc sr,r0; or #0xF0,r0; ldc r0,sr" ::: "r0");
     { int i2 = 0, i3 = 0; for (int k = 0; k < 4; k++) { int v = (h->lctl >> (6 + 2 * k)) & 3; if (v == 2) i2 = k; else if (v == 3) i3 = k; }
       MARS_SYS_COMM6 = (MARS_SYS_COMM6 & 0xF000) | (i3 > i2 ? 0x800 : 0) | (h->s2y & 0x7FF); }   /* V3.18: bit 11: scroll3 over scroll2 (stages 7, 8: fences, trees, logs) */
@@ -1749,7 +1789,7 @@ __attribute__((section(".romcode"), noinline)) static void frame_prep(int d)
 {
     PT0();
     pk[d].xo = window_x(d);
-    if ((pk[d].bgon || (pk[d].img == 19 && SD_WRAM[0x6323] == 8)) && !win_box[d] && pk[d].xo == XOFS) pk[d].xo = cam_follow(d);   /* V3.13 (+ the Cao Cao fight) */
+    if ((pk[d].bgon || (pk[d].img == 19 && SD_WRAM[0x6323] == 8)) && !win_box[d] && pk[d].xo == XOFS && !pk[d].mp) pk[d].xo = cam_follow(d);   /* (V3.32: not on the round map: its shadow copy has the centred columns) */   /* V3.13 (+ the Cao Cao fight) */
     else { cam_cur = cam_tgt = XOFS; cam_run = 0; cam_px = -1; }
     PT(7);
     s1_scan(d);
